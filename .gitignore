@@ -1,6 +1,7 @@
 node_modules/
 dist/
-credentials/
+credentials/*
+!credentials/*.example.json
 .env
 .env.local
 *.log

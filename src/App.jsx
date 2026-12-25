@@ -15,6 +15,7 @@ import {
   Calendar,
   CloudDownload,
   Database,
+  Download,
   Minus,
   RefreshCw,
   TrendingUp,
@@ -24,6 +25,14 @@ const TIMEFRAMES = [
   { id: '7D', label: '7D', days: 7 },
   { id: '30D', label: '30D', days: 30 },
   { id: '90D', label: '90D', days: 90 },
+  { id: '6M', label: '6M', months: 6 },
+  { id: '1Y', label: '1Y', years: 1 },
+  { id: 'All', label: 'All' },
+];
+
+const TABLE_RANGES = [
+  { id: 30, label: 'Last 30', count: 30 },
+  { id: 90, label: 'Last 90', count: 90 },
   { id: '6M', label: '6M', months: 6 },
   { id: '1Y', label: '1Y', years: 1 },
   { id: 'All', label: 'All' },
@@ -79,6 +88,15 @@ function formatSigned(val, decimals = 2, suffix = '') {
   return `${sign}${val.toFixed(decimals)}${suffix}`;
 }
 
+function escapeCsvField(value) {
+  if (value === null || value === undefined) return '';
+  const str = String(value);
+  if (/[",\r\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
 export default function App() {
   const [hviData, setHviData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -87,6 +105,7 @@ export default function App() {
   const [statusBanner, setStatusBanner] = useState(null);
 
   const [timeframe, setTimeframe] = useState('90D');
+  const [chartYear, setChartYear] = useState('');
   const [mode, setMode] = useState('index'); // 'index' | 'pct'
   const [visibleSeries, setVisibleSeries] = useState({
     sydney: true,
@@ -97,6 +116,7 @@ export default function App() {
     aus: true,
   });
   const [tableLimit, setTableLimit] = useState(30);
+  const [tableYear, setTableYear] = useState('');
 
   const fetchHvi = useCallback(async () => {
     setLoading(true);
@@ -186,32 +206,69 @@ export default function App() {
   const seriesList = hviData?.series || DEFAULT_SERIES;
   const rows = hviData?.rows || [];
 
+  const availableYears = useMemo(() => {
+    const years = new Set();
+    for (const r of rows) {
+      if (r.date && r.date.length >= 4) {
+        years.add(r.date.slice(0, 4));
+      }
+    }
+    return Array.from(years).sort((a, b) => b.localeCompare(a));
+  }, [rows]);
+
   const filteredRows = useMemo(() => {
     if (!rows.length) return [];
+    if (chartYear) {
+      const start = `${chartYear}-01-01`;
+      const end = `${chartYear}-12-31`;
+      return rows.filter((r) => r.date >= start && r.date <= end);
+    }
     const tf = TIMEFRAMES.find((t) => t.id === timeframe) || TIMEFRAMES[2];
     const cutoff = subtractTimeframe(rows[rows.length - 1].date, tf);
     if (!cutoff) return rows;
     const subset = rows.filter((r) => r.date >= cutoff);
     return subset.length >= 2 ? subset : rows.slice(-Math.min(rows.length, 7));
-  }, [rows, timeframe]);
+  }, [rows, timeframe, chartYear]);
+
+  const chartRangeLabel = chartYear || timeframe;
 
   const kpis = useMemo(() => {
     if (!rows.length) return [];
     const latest = rows[rows.length - 1];
     const prev = rows.length >= 2 ? rows[rows.length - 2] : null;
     const rangeStart = filteredRows[0] || latest;
+    const rangeEnd = filteredRows[filteredRows.length - 1] || latest;
 
     return seriesList.map((s) => {
       const latestVal = latest[s.key] ?? null;
       const prevVal = prev ? prev[s.key] ?? null : null;
       const startVal = rangeStart[s.key] ?? null;
+      const endVal = rangeEnd[s.key] ?? null;
 
       const dayDiff =
         latestVal !== null && prevVal !== null ? latestVal - prevVal : null;
       const dayPct =
         dayDiff !== null && prevVal ? (dayDiff / prevVal) * 100 : null;
       const rangePct =
-        latestVal !== null && startVal ? ((latestVal - startVal) / startVal) * 100 : null;
+        endVal !== null && startVal ? ((endVal - startVal) / startVal) * 100 : null;
+
+      let highVal = null;
+      let highDate = null;
+      let lowVal = null;
+      let lowDate = null;
+
+      for (const row of filteredRows) {
+        const val = row[s.key];
+        if (typeof val !== 'number' || !Number.isFinite(val)) continue;
+        if (highVal === null || val >= highVal) {
+          highVal = val;
+          highDate = row.date;
+        }
+        if (lowVal === null || val <= lowVal) {
+          lowVal = val;
+          lowDate = row.date;
+        }
+      }
 
       return {
         ...s,
@@ -219,6 +276,10 @@ export default function App() {
         dayDiff,
         dayPct,
         rangePct,
+        highVal,
+        highDate,
+        lowVal,
+        lowDate,
       };
     });
   }, [rows, filteredRows, seriesList]);
@@ -291,9 +352,70 @@ export default function App() {
 
   const recentRows = useMemo(() => {
     if (!rows.length) return [];
-    const reversed = [...rows].reverse();
-    return tableLimit === 'All' ? reversed : reversed.slice(0, tableLimit);
-  }, [rows, tableLimit]);
+    if (tableYear) {
+      const start = `${tableYear}-01-01`;
+      const end = `${tableYear}-12-31`;
+      return rows.filter((r) => r.date >= start && r.date <= end).reverse();
+    }
+    const range = TABLE_RANGES.find((r) => r.id === tableLimit) || TABLE_RANGES[0];
+    if (range.id === 'All') {
+      return [...rows].reverse();
+    }
+    if (typeof range.count === 'number') {
+      return [...rows].reverse().slice(0, range.count);
+    }
+    const cutoff = subtractTimeframe(rows[rows.length - 1].date, range);
+    const subset = cutoff ? rows.filter((r) => r.date >= cutoff) : rows;
+    return [...subset].reverse();
+  }, [rows, tableLimit, tableYear]);
+
+  const handleDownloadCsv = () => {
+    if (!recentRows.length) return;
+    const headers = [
+      'Date',
+      ...seriesList.map((s) => s.headerText || `${s.label} (${s.region})`),
+      'AUS 1D',
+    ];
+    const lines = [headers.map(escapeCsvField).join(',')];
+
+    const orderedRows = [...recentRows].reverse();
+
+    orderedRows.forEach((row, idx) => {
+      const prevRow = orderedRows[idx - 1];
+      const ausDiff =
+        prevRow &&
+        typeof row.aus === 'number' &&
+        typeof prevRow.aus === 'number'
+          ? (row.aus - prevRow.aus).toFixed(2)
+          : '';
+      const cols = [
+        row.dmy,
+        ...seriesList.map((s) =>
+          typeof row[s.key] === 'number' ? row[s.key].toFixed(2) : ''
+        ),
+        ausDiff,
+      ];
+      lines.push(cols.map(escapeCsvField).join(','));
+    });
+
+    const csvContent = `${lines.join('\n')}\n`;
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const rangeTag = tableYear
+      ? tableYear
+      : typeof tableLimit === 'number'
+        ? `last-${tableLimit}`
+        : String(tableLimit).toLowerCase();
+    const dateTag = recentRows[0]?.date || 'latest';
+
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `cotality_hvi_${rangeTag}_${dateTag}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
 
   const someHidden = Object.values(visibleSeries).some((v) => !v);
 
@@ -462,7 +584,7 @@ export default function App() {
                       </div>
 
                       <div style={styles.metricRow}>
-                        <span style={styles.metricLabel}>{timeframe}</span>
+                        <span style={styles.metricLabel}>{chartRangeLabel}</span>
                         <span
                           className="tabular-nums"
                           style={{
@@ -477,6 +599,43 @@ export default function App() {
                           {formatSigned(kpi.rangePct, 2, '%')}
                         </span>
                       </div>
+
+                      <div
+                        style={styles.extremaGroup}
+                        title={`Highest and lowest in ${chartRangeLabel} range`}
+                      >
+                        <div style={styles.metricRow}>
+                          <span style={styles.metricLabel}>High</span>
+                          <span className="tabular-nums" style={styles.extremaValue}>
+                            {kpi.highVal !== null ? (
+                              <>
+                                <span style={styles.extremaNum}>{kpi.highVal.toFixed(2)}</span>
+                                <span style={styles.extremaDate}>
+                                  {formatShortDate(kpi.highDate)}
+                                </span>
+                              </>
+                            ) : (
+                              '—'
+                            )}
+                          </span>
+                        </div>
+
+                        <div style={styles.metricRow}>
+                          <span style={styles.metricLabel}>Low</span>
+                          <span className="tabular-nums" style={styles.extremaValue}>
+                            {kpi.lowVal !== null ? (
+                              <>
+                                <span style={styles.extremaNum}>{kpi.lowVal.toFixed(2)}</span>
+                                <span style={styles.extremaDate}>
+                                  {formatShortDate(kpi.lowDate)}
+                                </span>
+                              </>
+                            ) : (
+                              '—'
+                            )}
+                          </span>
+                        </div>
+                      </div>
                     </div>
                   </button>
                 );
@@ -489,8 +648,8 @@ export default function App() {
                 <div>
                   <h2 style={styles.sectionTitle}>
                     {mode === 'pct'
-                      ? `Cumulative % Change (${timeframe} Rebased)`
-                      : `Daily Index Value (${timeframe})`}
+                      ? `Cumulative % Change (${chartRangeLabel} Rebased)`
+                      : `Daily Index Value (${chartRangeLabel})`}
                   </h2>
                   <p style={styles.sectionSub}>
                     {filteredRows[0] && filteredRows[filteredRows.length - 1]
@@ -532,16 +691,39 @@ export default function App() {
                       <button
                         key={tf.id}
                         type="button"
-                        onClick={() => setTimeframe(tf.id)}
+                        onClick={() => {
+                          setChartYear('');
+                          setTimeframe(tf.id);
+                        }}
                         style={{
                           ...styles.segmentBtn,
-                          ...(timeframe === tf.id ? styles.segmentBtnActive : {}),
+                          ...(!chartYear && timeframe === tf.id
+                            ? styles.segmentBtnActive
+                            : {}),
                         }}
                       >
                         {tf.label}
                       </button>
                     ))}
                   </div>
+
+                  {/* Year Selector */}
+                  <select
+                    aria-label="Select year for Daily Index Value"
+                    value={chartYear}
+                    onChange={(e) => setChartYear(e.target.value)}
+                    style={{
+                      ...styles.yearSelect,
+                      ...(chartYear ? styles.yearSelectActive : {}),
+                    }}
+                  >
+                    <option value="">Select Year</option>
+                    {availableYears.map((yr) => (
+                      <option key={yr} value={yr}>
+                        {yr} (from 01 Jan)
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
 
@@ -649,23 +831,63 @@ export default function App() {
                 <div>
                   <h2 style={styles.sectionTitle}>Recent Daily Readings</h2>
                   <p style={styles.sectionSub}>
-                    Daily index levels from Cotality_HVI.csv (newest first)
+                    {tableYear
+                      ? `Daily index levels for ${tableYear} from Cotality_HVI.csv (${recentRows.length} days, newest first)`
+                      : 'Daily index levels from Cotality_HVI.csv (newest first)'}
                   </p>
                 </div>
-                <div style={styles.segmented}>
-                  {[30, 90, 'All'].map((limit) => (
-                    <button
-                      key={String(limit)}
-                      type="button"
-                      onClick={() => setTableLimit(limit)}
-                      style={{
-                        ...styles.segmentBtn,
-                        ...(tableLimit === limit ? styles.segmentBtnActive : {}),
-                      }}
-                    >
-                      {limit === 'All' ? `All (${rows.length})` : `Last ${limit}`}
-                    </button>
-                  ))}
+                <div style={styles.tableControls}>
+                  <div style={styles.segmented} role="group" aria-label="Daily readings range">
+                    {TABLE_RANGES.map((range) => (
+                      <button
+                        key={String(range.id)}
+                        type="button"
+                        onClick={() => {
+                          setTableYear('');
+                          setTableLimit(range.id);
+                        }}
+                        style={{
+                          ...styles.segmentBtn,
+                          ...(!tableYear && tableLimit === range.id
+                            ? styles.segmentBtnActive
+                            : {}),
+                        }}
+                      >
+                        {range.id === 'All' ? `All (${rows.length})` : range.label}
+                      </button>
+                    ))}
+                  </div>
+                  <select
+                    aria-label="Select year for Recent Daily Readings"
+                    value={tableYear}
+                    onChange={(e) => setTableYear(e.target.value)}
+                    style={{
+                      ...styles.yearSelect,
+                      ...(tableYear ? styles.yearSelectActive : {}),
+                    }}
+                  >
+                    <option value="">Select Year</option>
+                    {availableYears.map((yr) => (
+                      <option key={yr} value={yr}>
+                        {yr} (from 01 Jan)
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={handleDownloadCsv}
+                    disabled={!recentRows.length}
+                    style={{
+                      ...styles.btnSecondary,
+                      padding: '6px 11px',
+                      fontSize: 12.5,
+                      opacity: recentRows.length ? 1 : 0.6,
+                    }}
+                    title="Download the currently displayed readings as CSV"
+                  >
+                    <Download size={14} />
+                    <span>Download CSV</span>
+                  </button>
                 </div>
               </div>
 
@@ -994,6 +1216,28 @@ const styles = {
     gap: 2,
     fontWeight: 600,
   },
+  extremaGroup: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 3,
+    marginTop: 4,
+    paddingTop: 6,
+    borderTop: '1px dashed #e2e8f0',
+  },
+  extremaValue: {
+    display: 'inline-flex',
+    alignItems: 'baseline',
+    gap: 5,
+  },
+  extremaNum: {
+    fontWeight: 600,
+    color: '#0f172a',
+  },
+  extremaDate: {
+    fontSize: 11,
+    color: '#64748b',
+    fontWeight: 500,
+  },
   chartCard: {
     backgroundColor: '#ffffff',
     border: '1px solid #e2e8f0',
@@ -1046,6 +1290,22 @@ const styles = {
     backgroundColor: '#ffffff',
     color: '#0f172a',
     boxShadow: '0 1px 2px rgba(15, 23, 42, 0.08)',
+  },
+  yearSelect: {
+    border: '1px solid #cbd5e1',
+    backgroundColor: '#ffffff',
+    color: '#334155',
+    padding: '5px 10px',
+    borderRadius: 9,
+    fontSize: 12.5,
+    fontWeight: 600,
+    cursor: 'pointer',
+    outline: 'none',
+  },
+  yearSelectActive: {
+    borderColor: '#2563eb',
+    backgroundColor: '#eff6ff',
+    color: '#1d4ed8',
   },
   legendRow: {
     display: 'flex',
@@ -1136,6 +1396,12 @@ const styles = {
     alignItems: 'center',
     gap: 12,
     marginBottom: 14,
+  },
+  tableControls: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 10,
   },
   tableScroll: {
     overflowX: 'auto',
