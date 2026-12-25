@@ -26,6 +26,8 @@ Interactive dashboard and automated daily sync pipeline for the Australian **Cot
 
 ```text
 cotality_hvi/
+├── credentials/
+│   └── service-account.example.json  # Example shape for Google Service Account JSON
 ├── data/
 │   └── Cotality_HVI.csv       # Local daily HVI dataset (DD/MM/YYYY)
 ├── lib/
@@ -80,14 +82,15 @@ cotality_hvi/
 
 ## Google Drive & Sheets Setup (Optional)
 
-If Google API credentials are not configured, **Sync** still scrapes Cotality and updates `data/Cotality_HVI.csv` locally (skipping cloud upload), while **Reload** requires credentials.
+- **`data/Cotality_HVI.csv`:** Kept in the repo so the dashboard works out of the box without Google credentials. If Google credentials are configured and the file is missing, the server/sync script exports it automatically from Google Drive.
+- **`credentials/`:** Only required if you want Google Drive / Google Sheets sync (**Reload**, or **Sync** writing back to Google Sheets). Without credentials, **Sync** still scrapes Cotality and updates `data/Cotality_HVI.csv` locally.
 
 Enable **Google Drive API** and **Google Sheets API** in [Google Cloud Console](https://console.cloud.google.com/), then choose one of the following:
 
 ### Option A: Service Account (Recommended)
 
-1. Create a Service Account and download its JSON key.
-2. Save it as `credentials/service-account.json` (or set `GOOGLE_SERVICE_ACCOUNT_KEY` in `.env` — see `.env.example`).
+1. Create a Service Account and download its JSON key from Google Cloud Console.
+2. Save it as `credentials/service-account.json` (see [`credentials/service-account.example.json`](credentials/service-account.example.json) for the expected file location/shape, or set `GOOGLE_SERVICE_ACCOUNT_KEY` in `.env` — see `.env.example`).
 3. Share your target Google Sheet with the JSON file's `client_email` as **Editor**.
 
 ### Option B: OAuth 2.0 Desktop App
@@ -110,7 +113,7 @@ See [`.env.example`](.env.example):
 - `GOOGLE_OAUTH_TOKEN` — Path to saved OAuth 2.0 token JSON
 - `PORT` — Express server port (default `3001`)
 
-> `credentials/` and `.env` are ignored by `.gitignore` and should never be committed.
+> `credentials/*` (except `*.example.json`) and `.env` are ignored by `.gitignore` — never commit real keys or tokens.
 
 ## Available Scripts
 
