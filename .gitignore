@@ -1,0 +1,6 @@
+node_modules/
+dist/
+credentials/
+.env
+.env.local
+*.log

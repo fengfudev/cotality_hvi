@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="hvi-bg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0f172a" />
+      <stop offset="100%" stop-color="#2563eb" />
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="url(#hvi-bg)" />
+  <path
+    d="M17 28 L32 15 L47 28 V48 C47 49.7 45.7 51 44 51 H20 C18.3 51 17 49.7 17 48 Z"
+    fill="#ffffff"
+    fill-opacity="0.16"
+  />
+  <path
+    d="M11 30 L32 13 L53 30"
+    stroke="#ffffff"
+    stroke-width="4.5"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M21 43 L29 35 L36 39 L45 28"
+    stroke="#38bdf8"
+    stroke-width="4.2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M39 28 H45 V34"
+    stroke="#38bdf8"
+    stroke-width="4.2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+</svg>
