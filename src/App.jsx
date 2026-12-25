@@ -213,12 +213,34 @@ export default function App() {
       const rangePct =
         latestVal !== null && startVal ? ((latestVal - startVal) / startVal) * 100 : null;
 
+      let highVal = null;
+      let highDate = null;
+      let lowVal = null;
+      let lowDate = null;
+
+      for (const row of filteredRows) {
+        const val = row[s.key];
+        if (typeof val !== 'number' || !Number.isFinite(val)) continue;
+        if (highVal === null || val >= highVal) {
+          highVal = val;
+          highDate = row.date;
+        }
+        if (lowVal === null || val <= lowVal) {
+          lowVal = val;
+          lowDate = row.date;
+        }
+      }
+
       return {
         ...s,
         latestVal,
         dayDiff,
         dayPct,
         rangePct,
+        highVal,
+        highDate,
+        lowVal,
+        lowDate,
       };
     });
   }, [rows, filteredRows, seriesList]);
@@ -476,6 +498,43 @@ export default function App() {
                         >
                           {formatSigned(kpi.rangePct, 2, '%')}
                         </span>
+                      </div>
+
+                      <div
+                        style={styles.extremaGroup}
+                        title={`Highest and lowest in ${timeframe} range`}
+                      >
+                        <div style={styles.metricRow}>
+                          <span style={styles.metricLabel}>High</span>
+                          <span className="tabular-nums" style={styles.extremaValue}>
+                            {kpi.highVal !== null ? (
+                              <>
+                                <span style={styles.extremaNum}>{kpi.highVal.toFixed(2)}</span>
+                                <span style={styles.extremaDate}>
+                                  {formatShortDate(kpi.highDate)}
+                                </span>
+                              </>
+                            ) : (
+                              '—'
+                            )}
+                          </span>
+                        </div>
+
+                        <div style={styles.metricRow}>
+                          <span style={styles.metricLabel}>Low</span>
+                          <span className="tabular-nums" style={styles.extremaValue}>
+                            {kpi.lowVal !== null ? (
+                              <>
+                                <span style={styles.extremaNum}>{kpi.lowVal.toFixed(2)}</span>
+                                <span style={styles.extremaDate}>
+                                  {formatShortDate(kpi.lowDate)}
+                                </span>
+                              </>
+                            ) : (
+                              '—'
+                            )}
+                          </span>
+                        </div>
                       </div>
                     </div>
                   </button>
@@ -993,6 +1052,28 @@ const styles = {
     alignItems: 'center',
     gap: 2,
     fontWeight: 600,
+  },
+  extremaGroup: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 3,
+    marginTop: 4,
+    paddingTop: 6,
+    borderTop: '1px dashed #e2e8f0',
+  },
+  extremaValue: {
+    display: 'inline-flex',
+    alignItems: 'baseline',
+    gap: 5,
+  },
+  extremaNum: {
+    fontWeight: 600,
+    color: '#0f172a',
+  },
+  extremaDate: {
+    fontSize: 11,
+    color: '#64748b',
+    fontWeight: 500,
   },
   chartCard: {
     backgroundColor: '#ffffff',
