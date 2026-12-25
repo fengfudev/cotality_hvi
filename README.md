@@ -15,9 +15,9 @@ Interactive dashboard and automated daily sync pipeline for the Australian **Cot
 
 ## Features
 
-- **KPI Cards:** Latest index value, 1-day change (`1D`), timeframe percentage change, and **High / Low** values with dates for the selected timeframe (`7D`, `30D`, `90D`, `6M`, `1Y`, `All`). Clicking any card toggles that series on the chart.
-- **Interactive Trend Chart:** Switch between `Index Value` and rebased cumulative `% Change` modes across `7D`, `30D`, `90D`, `6M`, `1Y`, and `All` timeframes, with interactive series legend filters.
-- **Recent Daily Readings Table:** Inspect daily index readings in reverse-chronological order (`Last 30`, `Last 90`, or `All`).
+- **KPI Cards:** Latest index value, 1-day change (`1D`), selected range/year percentage change, and **High / Low** values with dates for the active timeframe or year. Clicking any card toggles that series on the chart.
+- **Interactive Trend Chart:** Switch between `Index Value` and rebased cumulative `% Change` modes across `7D`, `30D`, `90D`, `6M`, `1Y`, `All`, or a specific **Year** (starting from 1 January), with interactive series legend filters.
+- **Recent Daily Readings Table & CSV Export:** Inspect daily index readings in reverse-chronological order (`Last 30`, `Last 90`, `6M`, `1Y`, `All`, or a specific **Year** starting from 1 January), and click **Download CSV** to export the selected readings sorted oldest to newest.
 - **One-Click Reload & Sync:**
   - **Reload** exports the latest CSV from the configured Google Sheet / Drive file into `data/Cotality_HVI.csv`.
   - **Sync** scrapes the latest daily HVI data from [Cotality Indices](https://www.cotality.com/au/our-data/indices) using Playwright (via system Edge or Chrome), updates `data/Cotality_HVI.csv`, and appends/updates rows in Google Sheets / Drive if Google API credentials are configured.
